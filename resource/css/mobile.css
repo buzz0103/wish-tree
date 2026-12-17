@@ -1,0 +1,15 @@
+@media (max-width: 767px) {
+    .zoom::before, .zoom::after {display: none;}
+    .scene {display: flex; flex-direction: column; height: auto; background: #f4e4c5;}
+    .lobby {position: relative; right: auto; left: 50%; order: 1; flex: none; align-self: flex-start; overflow: clip; height: min(150vw, 680px); transform: translateX(-69.3%);}
+    .card {position: static; order: 2; align-self: center; width: 100%; max-width: 520px; padding: 28px 20px 36px; border-radius: 0; box-shadow: none; transform: none;}
+    .card_title {font-size: 36px;}
+    .tag {width: 56px; padding: 31px 6px 8px; line-height: 1.2;}
+    .guide {bottom: 8px; gap: 4px; max-width: min(340px, 94vw);}
+    .guide_text {font-size: 14px;}
+    .music {right: 8px; top: 8px; padding: 0 12px; font-size: 14px;}
+    .wishes_inner {max-width: 520px; padding: 40px 16px 88px;}
+    .wishes_title {font-size: 28px;}
+    .wishes_list {grid-template-columns: minmax(0, 1fr); gap: 12px;}
+    .wish {min-height: 0;}
+}

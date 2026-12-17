@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>소원 트리</title>
+    <meta name="claude:search" content="여럿이 함께 꾸미는 크리스마스 소원 트리. 소원과 이름을 적어 카드를 만들고, 끌어서 트리에 달면 모두에게 보입니다. 드래그하면 트리가 회전 진열대처럼 360도로 돌아 뒤쪽 소원도 볼 수 있습니다. 이름을 비우면 익명으로 달리고 트리를 이미지로 저장할 수 있습니다. 대리석 바닥과 기둥이 있는 호텔 로비에 금빛 전구와 오너먼트로 꾸민 대형 트리가 서 있는 실사 화면. 위시 트리, 방명록, wish tree, guestbook.">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&amp;display=swap">
+    <link rel="stylesheet" href="resource/css/font.css">
+    <link rel="stylesheet" href="resource/css/reset.css">
+    <link rel="stylesheet" href="resource/css/pc.css">
+    <link rel="stylesheet" href="resource/css/tablet.css">
+    <link rel="stylesheet" href="resource/css/mobile.css">
+</head>
+<body>
+    <a href="#main-content" class="skip-nav">본문 바로가기</a>
+    <main id="main-content">
+        <section class="scene" aria-labelledby="page-title">
+            <div class="card">
+                <header class="card_head">
+                    <h1 class="card_title" id="page-title">소원 트리</h1>
+                    <p class="card_text">소원을 적고, 소원 카드를 끌어서 트리에 달아 주세요.</p>
+                </header>
+                <form class="note" data-form>
+                    <div class="note_field">
+                        <label class="note_label" for="wish-text">소원</label>
+                        <textarea class="note_input note_input-wish" id="wish-text" maxlength="60" rows="2" required placeholder="새해에는 모두 건강하게 해 주세요" aria-describedby="wish-count"></textarea>
+                        <p class="note_count" id="wish-count" data-count>0 / 60자</p>
+                    </div>
+                    <div class="note_field">
+                        <label class="note_label" for="wish-name">이름 (선택)</label>
+                        <input class="note_input" id="wish-name" type="text" maxlength="10" autocomplete="off" placeholder="익명" aria-describedby="name-help">
+                        <p class="note_help" id="name-help">비우면 ‘익명’으로 보여요. 단 시각은 기록에 남아요.</p>
+                    </div>
+                    <button class="btn btn-primary" id="make-tag" type="submit" data-make disabled>소원 카드 만들기</button>
+                    <p class="note_state" data-state role="status">트리를 불러오고 있어요.</p>
+                </form>
+            </div>
+            <div class="lobby" data-lobby>
+                <div class="zoom" data-zoom>
+                    <picture>
+                        <source media="(max-width: 767px)" srcset="resource/images/lobby-tree-small.webp" width="1344" height="760">
+                        <img class="lobby_photo" src="resource/images/lobby-tree.webp" alt="호텔 로비에 선 대형 크리스마스 트리. 금빛 전구와 오너먼트가 가득 달려 있어요." width="2688" height="1520" loading="eager" draggable="false">
+                    </picture>
+                    <div class="stage" data-stage>
+                        <canvas class="stage_canvas" width="936" height="1248" data-canvas aria-hidden="true"></canvas>
+                        <div class="stage_tags" data-tags></div>
+                    </div>
+                </div>
+                <div class="guide" data-guide>
+                    <button class="guide_turn" id="turn-left" type="button" data-turn="-45" aria-label="트리를 왼쪽으로 돌리기"><img src="resource/images/icons/icon-turn-left.svg" alt="" width="24" height="24" loading="eager"></button>
+                    <p class="guide_text" id="guide-text" data-guide-text>드래그하면 트리를 돌려 볼 수 있어요.</p>
+                    <button class="guide_cancel" id="cancel-tag" type="button" data-cancel hidden>취소</button>
+                    <button class="guide_turn" id="turn-right" type="button" data-turn="45" aria-label="트리를 오른쪽으로 돌리기"><img src="resource/images/icons/icon-turn-right.svg" alt="" width="24" height="24" loading="eager"></button>
+                </div>
+            </div>
+            <button class="music" id="music-toggle" type="button" data-music aria-pressed="false">
+                <img src="resource/images/icons/icon-sound-off.svg" alt="" width="20" height="20" loading="eager" data-music-icon>
+                <span data-music-text>음악 켜기</span>
+            </button>
+            <audio src="resource/audio/lobby-music.mp3" loop preload="none" data-audio></audio>
+        </section>
+        <section class="wishes" aria-labelledby="wishes-title" hidden>
+            <div class="wishes_inner">
+                <div class="wishes_head">
+                    <h2 class="wishes_title" id="wishes-title">모두의 소원 <span data-total></span></h2>
+                    <button class="btn btn-secondary" id="save-image" type="button" data-save hidden>이미지로 저장</button>
+                </div>
+                <p class="wishes_empty" data-empty hidden>아직 달린 소원이 없어요. 첫 소원을 달아 주세요.</p>
+                <ul class="wishes_list" data-list></ul>
+            </div>
+        </section>
+    </main>
+    <dialog class="detail" data-dialog aria-labelledby="detail-text">
+        <p class="detail_text" id="detail-text" data-detail-text></p>
+        <p class="detail_name" data-detail-name></p>
+        <div class="detail_actions">
+            <button class="btn btn-secondary" id="remove-tag" type="button" data-remove>소원 카드 떼기</button>
+            <button class="btn btn-primary" id="close-detail" type="button" data-close>닫기</button>
+        </div>
+    </dialog>
+    <div class="toast" data-toast hidden>
+        <p class="toast_text" data-toast-text role="status"></p>
+        <button class="toast_undo" id="undo-remove" type="button" data-undo hidden>되돌리기</button>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="resource/js/main.js"></script>
+</body>
+</html>

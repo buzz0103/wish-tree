@@ -1,0 +1,9 @@
+@media (min-width: 768px) and (max-width: 1023px) {
+    .scene {height: 720px;}
+    .lobby {right: -140px; left: auto; transform: none;}
+    .card {left: 24px; width: 300px; padding: 28px 24px 24px;}
+    .card_title {font-size: 38px;}
+    .guide {max-width: 380px;}
+    .wishes_inner {padding: 44px 24px 64px;}
+    .wishes_list {grid-template-columns: repeat(2, minmax(0, 1fr));}
+}
