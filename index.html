@@ -32,6 +32,16 @@
                         <input class="note_input" id="wish-name" type="text" maxlength="10" autocomplete="off" placeholder="익명" aria-describedby="name-help">
                         <p class="note_help" id="name-help">비우면 ‘익명’으로 보여요. 단 시각은 기록에 남아요.</p>
                     </div>
+                    <div class="note_field" data-image-field hidden>
+                        <p class="note_label" id="image-label">이미지 (선택)</p>
+                        <div class="note_image">
+                            <img class="note_thumb" src="data:," alt="첨부한 이미지 미리보기" width="56" height="56" data-image-preview hidden>
+                            <button class="note_pick" id="pick-image" type="button" aria-describedby="image-help" data-image-pick>이미지 고르기</button>
+                            <button class="note_drop" id="drop-image" type="button" data-image-drop hidden>빼기</button>
+                            <input class="note_file" id="wish-image" type="file" accept="image/*" tabindex="-1" aria-labelledby="image-label" data-image-input hidden>
+                        </div>
+                        <p class="note_help" id="image-help">한 장만, 모두에게 보여요. 캡처는 소원 칸에 붙여 넣어도 돼요.</p>
+                    </div>
                     <button class="btn btn-primary" id="make-tag" type="submit" data-make disabled>소원 카드 만들기</button>
                     <p class="note_state" data-state role="status">트리를 불러오고 있어요.</p>
                 </form>
@@ -72,6 +82,7 @@
         </section>
     </main>
     <dialog class="detail" data-dialog aria-labelledby="detail-text">
+        <img class="detail_image" src="data:," alt="소원과 함께 올린 이미지" width="400" height="300" data-detail-image hidden>
         <p class="detail_text" id="detail-text" data-detail-text></p>
         <p class="detail_name" data-detail-name></p>
         <div class="detail_actions">

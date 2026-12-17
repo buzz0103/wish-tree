@@ -25,6 +25,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Supabase 공개 접속 정보 (공개용 키라 페이지에 있어도 괜찮다. secret 키는 절대 넣지 않는다)
     const SUPABASE_URL = 'https://gezrcucmnozyeoxscwfj.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_BhzoDVjWlphkLcK_0oOyBQ_Hcxh1kvg';
+    const IMAGE_BUCKET = 'wish-images';
+    const MAX_IMAGE_SIDE = 1280;
+    const MAX_IMAGE_BYTES = 1000000;
+    const MAX_SOURCE_BYTES = 30000000;
 
     const find = (name) => document.querySelector(`[data-${name}]`);
     const form = find('form');
@@ -40,6 +44,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const toast = find('toast');
     const undoButton = find('undo');
     const saveButton = find('save');
+    const imageField = find('image-field');
+    const imageInput = find('image-input');
+    const imagePick = find('image-pick');
+    const imageDrop = find('image-drop');
+    const imagePreview = find('image-preview');
+    const detailImage = find('detail-image');
     const guideText = matchMedia('(hover: hover)').matches ? '드래그로 돌리고, 휠로 확대해 보세요.' : '끌면 돌고, 두 손가락으로 확대돼요.';
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -69,6 +79,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let removedWish = null;
     let toastTimer = 0;
     let writeQueue = Promise.resolve();
+    // 폼에 붙인 이미지 {blob, type, width, height, url}
+    let attachment = null;
+    let isPreparing = false;
 
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
     const getKey = (wish) => `${wish.uid}/${wish.id}`;
@@ -115,6 +128,20 @@ document.addEventListener('DOMContentLoaded', () => {
         return null;
     };
 
+    // 이미지는 그 사람 폴더 안의 파일만 믿는다
+    const readImage = (uid, image) => {
+        if (!image || typeof image.path !== 'string' || !image.path.startsWith(`${uid}/`) || image.path.length > 120) return null;
+        const width = Number(image.width);
+        const height = Number(image.height);
+        if (!(width > 0 && height > 0)) return null;
+        return {path: image.path, width: Math.round(width), height: Math.round(height)};
+    };
+
+    const getImageUrl = (wish) => {
+        if (wish === pending && wish.attachment) return wish.attachment.url;
+        return wish.image && store && store.getImageUrl ? store.getImageUrl(wish.image.path) : '';
+    };
+
     const readWishes = (uid, data) => {
         const items = data && Array.isArray(data.items) ? data.items : [];
         return items.filter((item) => item && typeof item.id === 'string' && typeof item.text === 'string' && readPlace(item)).slice(0, MAX_WISHES).map((item) => ({
@@ -123,7 +150,8 @@ document.addEventListener('DOMContentLoaded', () => {
             text: item.text.slice(0, MAX_TEXT),
             name: typeof item.name === 'string' ? item.name.slice(0, MAX_NAME) : '',
             ...readPlace(item),
-            at: Number.isFinite(item.at) ? item.at : 0
+            at: Number.isFinite(item.at) ? item.at : 0,
+            image: readImage(uid, item.image)
         }));
     };
 
@@ -148,7 +176,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const updateForm = () => {
         find('count').textContent = `${textInput.value.length} / ${MAX_TEXT}자`;
-        makeButton.disabled = !canWrite || !isReady || Boolean(pending) || !textInput.value.trim();
+        makeButton.disabled = !canWrite || !isReady || Boolean(pending) || isPreparing || !textInput.value.trim();
+        imagePick.disabled = Boolean(pending) || isPreparing;
+        imageDrop.disabled = Boolean(pending);
     };
 
     const placeNode = (node, {x, y}) => {
@@ -183,19 +213,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const createTag = () => {
         const node = document.createElement('button');
         const text = document.createElement('span');
+        const image = document.createElement('img');
         node.type = 'button';
+        image.className = 'tag_image';
+        image.alt = '';
+        image.width = 46;
+        image.height = 24;
+        image.loading = 'lazy';
+        image.draggable = false;
+        image.hidden = true;
         text.className = 'tag_text';
-        node.append(text);
+        node.append(image, text);
         return node;
     };
 
     const updateTag = (node, wish) => {
         const isPending = wish === pending;
         const isDragging = Boolean(drag) && drag.node === node;
-        node.className = `tag${isMine(wish) && canWrite ? ' tag-mine' : ''}${isPending ? ' tag-pending' : ''}${isDragging ? ' tag-drag' : ''}`;
-        node.firstChild.textContent = wish.text;
+        const imageUrl = getImageUrl(wish);
+        const [image, text] = node.children;
+        node.className = `tag${imageUrl ? ' tag-image' : ''}${isMine(wish) && canWrite ? ' tag-mine' : ''}${isPending ? ' tag-pending' : ''}${isDragging ? ' tag-drag' : ''}`;
+        text.textContent = wish.text;
+        if (imageUrl && image.getAttribute('src') !== imageUrl) image.src = imageUrl;
+        image.hidden = !imageUrl;
         const help = isPending ? ' 방향키로 옮기고 엔터로 달아요.' : isMine(wish) && canWrite ? ' 내 카드, 방향키로 옮길 수 있어요.' : '';
-        node.setAttribute('aria-label', `${getName(wish)}의 소원: ${wish.text}.${help}`);
+        node.setAttribute('aria-label', `${getName(wish)}의 소원: ${wish.text}.${imageUrl ? ' 이미지 있음.' : ''}${help}`);
         node.style.rotate = `${getAngle(wish)}deg`;
         placeTag(node, wish);
     };
@@ -283,11 +325,28 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast(`소원은 한 사람이 ${MAX_WISHES}개까지 달 수 있어요.`);
             return;
         }
-        pending = null;
+        if (wish.uploading) return;
         const hung = {uid: wish.uid, id: wish.id, text: wish.text, name: wish.name, ...toTreePlace(wish.x, wish.y), at: Date.now()};
+        if (wish.attachment) {
+            wish.uploading = true;
+            setState('이미지를 올리고 있어요.');
+            try {
+                const path = await store.uploadImage(wish.uid, wish.id, wish.attachment);
+                hung.image = {path, width: wish.attachment.width, height: wish.attachment.height};
+            } catch (error) {
+                showToast('이미지를 올리지 못했어요. 잠시 뒤 다시 해 주세요.');
+                return;
+            } finally {
+                wish.uploading = false;
+                setState('');
+            }
+            if (pending !== wish) return;
+        }
+        pending = null;
         if (await changeWishes(wish.uid, (items) => [...items, hung])) {
             swingTag(getTagNode(getKey(wish)), getAngle(wish));
             form.reset();
+            clearAttachment();
             updateForm();
             showToast('소원을 달았어요.');
         } else {
@@ -312,6 +371,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const wish = findWish(key);
         if (!wish) return;
         openKey = key;
+        const imageUrl = getImageUrl(wish);
+        detailImage.hidden = !imageUrl;
+        if (imageUrl) {
+            detailImage.width = wish.image.width;
+            detailImage.height = wish.image.height;
+            detailImage.src = imageUrl;
+        }
         find('detail-text').textContent = wish.text;
         find('detail-name').textContent = getName(wish);
         find('remove').hidden = !canWrite || !(isMine(wish) || isOwner);
@@ -402,18 +468,98 @@ document.addEventListener('DOMContentLoaded', () => {
         turnFrame = requestAnimationFrame(step);
     };
 
+    // 올리기 전에 브라우저에서 줄이고 압축한다 (webp가 안 되면 jpeg)
+    const compressImage = async (file) => {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, width, height);
+        context.drawImage(bitmap, 0, 0, width, height);
+        bitmap.close();
+        const toBlob = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+        let blob = await toBlob('image/webp', 0.8);
+        if (!blob || blob.type !== 'image/webp') blob = await toBlob('image/jpeg', 0.82);
+        if (blob && blob.size > MAX_IMAGE_BYTES * 0.9) blob = await toBlob(blob.type, 0.6);
+        if (!blob || blob.size > MAX_IMAGE_BYTES) throw new Error('too_big');
+        return {blob, type: blob.type, width, height, url: URL.createObjectURL(blob)};
+    };
+
+    const clearAttachment = () => {
+        if (attachment && !(pending && pending.attachment === attachment)) URL.revokeObjectURL(attachment.url);
+        attachment = null;
+        imagePreview.hidden = true;
+        imagePreview.src = 'data:,';
+        imageDrop.hidden = true;
+        imagePick.textContent = '이미지 고르기';
+        updateForm();
+    };
+
+    const attachImage = async (file) => {
+        if (!file || pending || isPreparing) return;
+        if (!file.type.startsWith('image/')) {
+            showToast('이미지 파일만 붙일 수 있어요.');
+            return;
+        }
+        if (file.size > MAX_SOURCE_BYTES) {
+            showToast('이미지가 너무 커요. 30MB보다 작은 이미지를 골라 주세요.');
+            return;
+        }
+        isPreparing = true;
+        imagePick.textContent = '이미지 준비 중…';
+        updateForm();
+        try {
+            const next = await compressImage(file);
+            clearAttachment();
+            attachment = next;
+            imagePreview.src = next.url;
+            imagePreview.hidden = false;
+            imageDrop.hidden = false;
+            imagePick.textContent = '다른 이미지';
+        } catch (error) {
+            imagePick.textContent = attachment ? '다른 이미지' : '이미지 고르기';
+            showToast('이 이미지는 열 수 없어요. 다른 이미지를 골라 주세요.');
+        } finally {
+            isPreparing = false;
+            updateForm();
+        }
+    };
+
+    imagePick.addEventListener('click', () => imageInput.click());
+    imageInput.addEventListener('change', () => {
+        attachImage(imageInput.files[0]);
+        imageInput.value = '';
+    });
+    imageDrop.addEventListener('click', () => {
+        clearAttachment();
+        imagePick.focus();
+    });
+    // 캡처한 이미지는 소원 칸에 바로 붙여 넣을 수 있다
+    textInput.addEventListener('paste', (event) => {
+        if (imageField.hidden || !event.clipboardData) return;
+        const file = [...event.clipboardData.files].find((item) => item.type.startsWith('image/'));
+        if (!file) return;
+        event.preventDefault();
+        attachImage(file);
+    });
+
     form.addEventListener('input', updateForm);
 
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         const text = textInput.value.trim();
-        if (!text || pending || !canWrite || !isReady) return;
+        if (!text || pending || isPreparing || !canWrite || !isReady) return;
         if ((wishesByUser.get(store.uid) || []).length >= MAX_WISHES) {
             showToast(`소원은 한 사람이 ${MAX_WISHES}개까지 달 수 있어요.`);
             return;
         }
         resetZoom();
-        pending = {uid: store.uid, id: createId(), text, name: nameInput.value.trim(), ...START, at: 0};
+        pending = {uid: store.uid, id: createId(), text, name: nameInput.value.trim(), ...START, at: 0, attachment};
         render();
         const node = getTagNode(getKey(pending));
         node.focus({preventScroll: true});
@@ -650,6 +796,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (await changeWishes(wish.uid, (items) => items.filter((item) => item.id !== wish.id))) {
             removedWish = wish;
             showToast('카드를 뗐어요.', true);
+            if (wish.image && store.removeImage) {
+                const {path} = wish.image;
+                setTimeout(() => {
+                    if (!getAll().some((item) => item.image && item.image.path === path)) store.removeImage(path).catch(() => {});
+                }, 9000);
+            }
         }
     });
 
@@ -920,6 +1072,24 @@ document.addEventListener('DOMContentLoaded', () => {
             save: async (owner, items) => {
                 const {error} = await client.from('wishes').upsert({owner, items, updated_at: new Date().toISOString()});
                 if (error) throw error;
+            },
+            uploadImage: async (owner, id, {blob, type}) => {
+                const path = `${owner}/${id}.${type === 'image/webp' ? 'webp' : 'jpg'}`;
+                const {error} = await client.storage.from(IMAGE_BUCKET).upload(path, blob, {contentType: type, cacheControl: '31536000', upsert: true});
+                if (error) throw error;
+                return path;
+            },
+            getImageUrl: (path) => client.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl,
+            removeImage: async (path) => {
+                const {error} = await client.storage.from(IMAGE_BUCKET).remove([path]);
+                if (error) throw error;
+            },
+            // 카드에 쓰이지 않는 내 이미지(올리다 만 것, 뗀 카드의 것)를 정리한다
+            cleanImages: async (keep) => {
+                const {data, error} = await client.storage.from(IMAGE_BUCKET).list(uid, {limit: 100});
+                if (error || !data) return;
+                const extra = data.map((file) => `${uid}/${file.name}`).filter((path) => !keep.has(path));
+                if (extra.length) await client.storage.from(IMAGE_BUCKET).remove(extra);
             }
         };
     };
@@ -951,6 +1121,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         saveButton.hidden = !downloads;
+        imageField.hidden = !(canWrite && store.uploadImage);
         const slowTimer = setTimeout(() => setState('연결이 늦어지고 있어요. 계속 불러오는 중이에요.'), 10000);
         store.subscribe((entries, isConfirmed) => {
             wishesByUser.clear();
@@ -959,6 +1130,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 isReady = true;
                 clearTimeout(slowTimer);
                 setState(readyMessage);
+                if (canWrite && store.cleanImages) {
+                    const keep = new Set((wishesByUser.get(store.uid) || []).filter((wish) => wish.image).map((wish) => wish.image.path));
+                    store.cleanImages(keep).catch(() => {});
+                }
             }
             render();
         }, () => {
